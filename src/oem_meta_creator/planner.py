@@ -43,7 +43,8 @@ class Skipped:
 
 
 def _value(row: dict, field_name: str) -> str:
-    value = (row.get(field_name) or "").strip()
+    raw = row.get(field_name)
+    value = "" if raw is None else str(raw).strip()
     if not value:
         raise SkipError(f"missing {field_name}")
     return value
@@ -74,12 +75,15 @@ def build_plans(project: str, rows: list, pc: ProjectConfig, prefixes: list,
                 card_map: dict, branches: set) -> tuple:
     skipped = []
     groups = {}
+    skipped_platforms = set()
     for row in rows:
         label = row.get(pc.tag_field) or row.get("Platform") or "?"
         try:
             p = _plan_row(project, row, pc, prefixes, card_map, branches)
         except SkipError as e:
             skipped.append(Skipped(project, label, str(e)))
+            if row.get(pc.tag_field):
+                skipped_platforms.add(strip_prefix(str(row[pc.tag_field]).strip(), prefixes))
             continue
         groups.setdefault((p.platform, p.series), []).append(p)
 
@@ -89,6 +93,9 @@ def build_plans(project: str, rows: list, pc: ProjectConfig, prefixes: list,
         if any((p.kernel, p.jira, p.wallpaper) != (first.kernel, first.jira, first.wallpaper)
                for p in group):
             skipped.append(Skipped(project, platform, "conflicting rows"))
+            continue
+        if platform in skipped_platforms:
+            skipped.append(Skipped(project, platform, f"other rows for {platform} were skipped"))
             continue
         ids = tuple(dict.fromkeys(i for p in group for i in p.ids))
         plans.append(Plan(project, platform, series, first.kernel, first.jira, ids, first.wallpaper))

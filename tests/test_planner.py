@@ -103,3 +103,16 @@ def test_sutton_no_wallpaper_no_hex():
     assert cmd[0] == "pkg-sutton-meta"
     assert cmd[-3:] == ["-p", "ediwell", "R3Q"]
     assert "-w" not in cmd
+
+
+def test_non_string_values_do_not_crash():
+    plans, skipped = plan([dict(ROW, Ubuntu_Version=26.04)])
+    assert skipped == []
+    assert plans[0].series == "resolute"
+
+
+def test_partial_group_skipped_when_sibling_row_skipped():
+    rows = [ROW, dict(ROW, System_Board_ID="8D3F", Kernel_version="9.9-OEM")]
+    plans, skipped = plan(rows)
+    assert plans == []
+    assert any(s.reason == "other rows for sharmee were skipped" for s in skipped)

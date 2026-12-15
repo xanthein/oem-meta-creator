@@ -67,7 +67,11 @@ def run_plans(plans: list, workdir: str, runner=subprocess.run) -> tuple:
             failed.append(Skipped(plan.project, plan.platform, "local dir exists"))
             continue
         print(f"$ {shlex.join(plan.command())}", flush=True)
-        result = runner(plan.command(), cwd=workdir)
+        try:
+            result = runner(plan.command(), cwd=workdir)
+        except OSError as e:
+            failed.append(Skipped(plan.project, plan.platform, f"cannot run: {e}"))
+            continue
         if result.returncode != 0:
             failed.append(Skipped(plan.project, plan.platform, f"exit {result.returncode}"))
         else:

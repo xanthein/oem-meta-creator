@@ -83,3 +83,14 @@ def test_platform_filter():
     args = cli.parse_args(["--platform", "sharmee"])
     assert cli.filter_platform([PLAN, OTHER], args.platform) == [PLAN]
     assert cli.filter_platform([PLAN, OTHER], None) == [PLAN, OTHER]
+
+
+def test_run_missing_tool_continues(tmp_path):
+    def runner(argv, cwd):
+        if argv[0] == "pkg-stella-meta" and "sharmee" in argv:
+            raise FileNotFoundError(argv[0])
+        return subprocess.CompletedProcess(argv, 0)
+
+    ok, failed = cli.run_plans([PLAN, OTHER], str(tmp_path), runner=runner)
+    assert ok == [OTHER]
+    assert failed[0].reason.startswith("cannot run")
