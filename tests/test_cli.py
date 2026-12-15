@@ -94,3 +94,25 @@ def test_run_missing_tool_continues(tmp_path):
     ok, failed = cli.run_plans([PLAN, OTHER], str(tmp_path), runner=runner)
     assert ok == [OTHER]
     assert failed[0].reason.startswith("cannot run")
+
+
+def test_collect_passes_all_rows(tmp_path):
+    book = (
+        '[{"Status": "In-Flight", "Platform_Code_Name": "raccoon-sharmee", "System_Board_ID": "8D3D",'
+        ' "Kernel_version": "7.0-OEM", "Ubuntu_Version": "26.04"},'
+        ' {"Status": "Delivered", "Platform_Code_Name": "raccoon-other", "System_Board_ID": "8D3D",'
+        ' "Kernel_version": "7.0-OEM", "Ubuntu_Version": "26.04"}]'
+    )
+
+    def runner(argv, **kw):
+        if argv[0] == "gh":
+            return subprocess.CompletedProcess(argv, 0, stdout=book, stderr="")
+        return subprocess.CompletedProcess(argv, 0, stdout="x\trefs/heads/other-resolute-oem\n",
+                                           stderr="")
+
+    cfg = load_config(str(tmp_path / "none.yaml"))
+    cfg.projects["stella"].wallpapers = {"sharmee": "w"}
+    args = cli.parse_args(["--project", "stella"])
+    plans, skipped = cli.collect(args, cfg, FakeJira(), runner=runner)
+    assert plans == []
+    assert [s.reason for s in skipped] == ["board ID 8d3d already used by other"]

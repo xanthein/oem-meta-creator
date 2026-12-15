@@ -50,7 +50,41 @@ def _value(row: dict, field_name: str) -> str:
     return value
 
 
-def _plan_row(project, row, pc, prefixes, card_map, branches) -> Plan:
+def _is_excluded(row: dict, pc: ProjectConfig) -> bool:
+    status = str(row.get(pc.status_field) or "").strip().lower()
+    return status.startswith(("cancel", "reject"))
+
+
+def _id_index(all_rows: list, pc: ProjectConfig, prefixes: list) -> dict:
+    """Map (Ubuntu version, board ID) to the platforms using it, ignoring cancelled/rejected rows."""
+    index = {}
+    for row in all_rows:
+        if _is_excluded(row, pc):
+            continue
+        try:
+            platform = strip_prefix(_value(row, pc.tag_field), prefixes)
+            version = _value(row, pc.version_field)
+            ids = split_ids(_value(row, pc.id_field), pc.hex_ids)
+        except SkipError:
+            continue
+        for board_id in ids:
+            index.setdefault((version, board_id), set()).add(platform)
+    return index
+
+
+def _check_shared_ids(platform, series, version, ids, pc, index, branches) -> None:
+    for board_id in sorted(ids):
+        for other in sorted(index.get((version, board_id), set()) - {platform}):
+            if other in pc.skip:
+                continue
+            if meta_branch(other, series) in branches:
+                raise SkipError(f"board ID {board_id} already used by {other}")
+            raise SkipError(
+                f"shares board ID {board_id} with {other}; add one to the skip list"
+            )
+
+
+def _plan_row(project, row, pc, prefixes, card_map, branches, index) -> Plan:
     tag = _value(row, pc.tag_field)
     raw_ids = _value(row, pc.id_field)
     raw_kernel = _value(row, pc.kernel_field)
@@ -60,8 +94,11 @@ def _plan_row(project, row, pc, prefixes, card_map, branches) -> Plan:
     branch = meta_branch(platform, series)
     if branch in branches:
         raise SkipError(f"meta branch {branch} already exists")
-    kernel = resolve_kernel(version, raw_kernel)
+    if platform in pc.skip:
+        raise SkipError("skipped by config")
     ids = tuple(split_ids(raw_ids, pc.hex_ids))
+    _check_shared_ids(platform, series, version, ids, pc, index, branches)
+    kernel = resolve_kernel(version, raw_kernel)
     jira = find_card(card_map, tag, platform)
     wallpaper = None
     if pc.wallpaper:
@@ -72,14 +109,16 @@ def _plan_row(project, row, pc, prefixes, card_map, branches) -> Plan:
 
 
 def build_plans(project: str, rows: list, pc: ProjectConfig, prefixes: list,
-                card_map: dict, branches: set) -> tuple:
+                card_map: dict, branches: set, all_rows=None) -> tuple:
+    all_rows = rows if all_rows is None else all_rows
+    index = _id_index(all_rows, pc, prefixes)
     skipped = []
     groups = {}
     skipped_platforms = set()
     for row in rows:
         label = row.get(pc.tag_field) or row.get("Platform") or "?"
         try:
-            p = _plan_row(project, row, pc, prefixes, card_map, branches)
+            p = _plan_row(project, row, pc, prefixes, card_map, branches, index)
         except SkipError as e:
             skipped.append(Skipped(project, label, str(e)))
             if row.get(pc.tag_field):
@@ -99,4 +138,10 @@ def build_plans(project: str, rows: list, pc: ProjectConfig, prefixes: list,
             continue
         ids = tuple(dict.fromkeys(i for p in group for i in p.ids))
         plans.append(Plan(project, platform, series, first.kernel, first.jira, ids, first.wallpaper))
+
+    known = {strip_prefix(str(row[pc.tag_field]).strip(), prefixes)
+             for row in all_rows if row.get(pc.tag_field)}
+    for entry in pc.skip:
+        if entry not in known:
+            skipped.append(Skipped(project, entry, "skip list entry matches no platform"))
     return plans, skipped

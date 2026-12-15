@@ -22,6 +22,7 @@ class ProjectConfig:
     # TODO: read wallpaper from index.json once the book carries it.
     wallpapers: dict = field(default_factory=dict)
     wallpaper_default: str | None = None
+    skip: list = field(default_factory=list)
 
 
 @dataclass

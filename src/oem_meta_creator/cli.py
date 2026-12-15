@@ -42,10 +42,12 @@ def collect(args, cfg, jira, runner=subprocess.run) -> tuple:
     for project in args.project:
         try:
             pc = cfg.projects[project]
-            rows = select_rows(fetch_book(project, runner=runner), pc)
+            all_rows = fetch_book(project, runner=runner)
+            rows = select_rows(all_rows, pc)
             branches = existing_branches(project, runner=runner)
             card_map = build_card_map(fetch_enable_platform_themes(jira, project))
-            p, s = build_plans(project, rows, pc, cfg.strip_prefixes, card_map, branches)
+            p, s = build_plans(project, rows, pc, cfg.strip_prefixes, card_map, branches,
+                               all_rows=all_rows)
         except Exception as e:
             skipped.append(Skipped(project, "*", f"project error: {e}"))
             continue

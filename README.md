@@ -45,6 +45,22 @@ projects:
 # strip_prefixes: [raccoon]
 ```
 
+### Skipping platforms
+
+A platform that shares any board ID with another platform on the same Ubuntu
+release (cancelled/rejected rows ignored) gets no meta package of its own:
+
+- other platform's `-oem` branch exists → "board ID … already used by …"
+- neither has a branch → both skipped: "shares board ID … with …; add one to the skip list"
+
+Permanent skip list, short platform names (an entry matching no platform is reported):
+
+```yaml
+projects:
+  stella:
+    skip: [temujin-refresh]
+```
+
 Any per-project book field name can be overridden here too (`status_field`,
 `tag_field`, `id_field`, `kernel_field`, `version_field`).
 

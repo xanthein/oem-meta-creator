@@ -19,8 +19,9 @@ def stella_pc(wallpapers=None):
     return pc
 
 
-def plan(rows, pc=None, cards=CARDS, branches=frozenset(), project="stella"):
-    return build_plans(project, rows, pc or stella_pc(), ["raccoon"], cards, set(branches))
+def plan(rows, pc=None, cards=CARDS, branches=frozenset(), project="stella", all_rows=None):
+    return build_plans(project, rows, pc or stella_pc(), ["raccoon"], cards, set(branches),
+                       all_rows=all_rows)
 
 
 def test_sharmee_command():
@@ -116,3 +117,100 @@ def test_partial_group_skipped_when_sibling_row_skipped():
     plans, skipped = plan(rows)
     assert plans == []
     assert any(s.reason == "other rows for sharmee were skipped" for s in skipped)
+
+
+TEMUJIN = dict(ROW, Platform_Code_Name="raccoon-temujin", System_Board_ID="8D3C")
+REFRESH = dict(ROW, Platform_Code_Name="raccoon-temujin-refresh", System_Board_ID="8D3C")
+CARDS2 = {"raccoon-temujin": "STELLA-1", "raccoon-temujin-refresh": "STELLA-2", **CARDS}
+
+
+def default_pc(skip=()):
+    pc = stella_pc(wallpapers={})
+    pc.wallpaper_default = "w"
+    pc.skip = list(skip)
+    return pc
+
+
+def reasons(skipped):
+    return {s.reason for s in skipped}
+
+
+def test_skip_list():
+    plans, skipped = plan([ROW], pc=default_pc(skip=["sharmee"]))
+    assert plans == []
+    assert reasons(skipped) == {"skipped by config"}
+
+
+def test_shared_id_original_has_branch():
+    plans, skipped = plan([REFRESH], pc=default_pc(), cards=CARDS2,
+                          all_rows=[TEMUJIN, REFRESH], branches={"temujin-resolute-oem"})
+    assert plans == []
+    assert reasons(skipped) == {"board ID 8d3c already used by temujin"}
+
+
+def test_shared_id_partial_overlap():
+    refresh = dict(REFRESH, System_Board_ID="8D3C, 8D40")
+    plans, skipped = plan([refresh], pc=default_pc(), cards=CARDS2,
+                          all_rows=[TEMUJIN, refresh], branches={"temujin-resolute-oem"})
+    assert plans == []
+    assert reasons(skipped) == {"board ID 8d3c already used by temujin"}
+
+
+def test_shared_id_neither_has_branch():
+    plans, skipped = plan([TEMUJIN, REFRESH], pc=default_pc(), cards=CARDS2,
+                          all_rows=[TEMUJIN, REFRESH])
+    assert plans == []
+    assert reasons(skipped) == {
+        "shares board ID 8d3c with temujin-refresh; add one to the skip list",
+        "shares board ID 8d3c with temujin; add one to the skip list",
+    }
+
+
+def test_skip_list_picks_original():
+    plans, skipped = plan([TEMUJIN, REFRESH], pc=default_pc(skip=["temujin-refresh"]),
+                          cards=CARDS2, all_rows=[TEMUJIN, REFRESH])
+    assert [p.platform for p in plans] == ["temujin"]
+    assert reasons(skipped) == {"skipped by config"}
+
+
+def test_cancelled_rows_ignored():
+    others = [dict(TEMUJIN, Status="Cancelled"), dict(TEMUJIN, Status="Rejected. Planning")]
+    plans, skipped = plan([REFRESH], pc=default_pc(), cards=CARDS2, all_rows=others + [REFRESH])
+    assert skipped == []
+    assert [p.platform for p in plans] == ["temujin-refresh"]
+
+
+def test_different_release_not_shared():
+    other = dict(TEMUJIN, Ubuntu_Version="24.04")
+    plans, skipped = plan([REFRESH], pc=default_pc(), cards=CARDS2, all_rows=[other, REFRESH],
+                          branches={"temujin-noble-oem"})
+    assert skipped == []
+    assert len(plans) == 1
+
+
+def test_same_platform_duplicate_rows_not_shared():
+    plans, skipped = plan([REFRESH, REFRESH], pc=default_pc(), cards=CARDS2)
+    assert skipped == []
+    assert len(plans) == 1
+
+
+def test_index_ignores_bad_rows():
+    bad = [{"Status": "Delivered"}, dict(TEMUJIN, System_Board_ID=None)]
+    plans, skipped = plan([REFRESH], pc=default_pc(), cards=CARDS2, all_rows=bad + [REFRESH])
+    assert skipped == []
+    assert len(plans) == 1
+
+
+def test_unmatched_skip_entry_warns():
+    plans, skipped = plan([ROW], pc=default_pc(skip=["raccoon-sharmee"]))
+    assert [p.platform for p in plans] == ["sharmee"]
+    assert [(s.label, s.reason) for s in skipped] == [
+        ("raccoon-sharmee", "skip list entry matches no platform")
+    ]
+
+
+def test_skip_entry_matching_delivered_row_no_warning():
+    plans, skipped = plan([REFRESH], pc=default_pc(skip=["temujin"]), cards=CARDS2,
+                          all_rows=[dict(TEMUJIN, Status="Delivered"), REFRESH])
+    assert skipped == []
+    assert [p.platform for p in plans] == ["temujin-refresh"]
