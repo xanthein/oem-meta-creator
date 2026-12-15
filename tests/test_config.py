@@ -9,7 +9,7 @@ def test_defaults_when_file_missing(tmp_path):
     assert c.projects["somerville"].tag_field == "Platform_Tag"
     assert c.projects["sutton"].hex_ids is False
     assert c.projects["stella"].wallpaper is True
-    assert c.strip_prefixes == ["raccoon"]
+    assert c.strip_prefixes == ["raccoon", "numbat"]
     assert c.projects["stella"].skip == []
 
 

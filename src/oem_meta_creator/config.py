@@ -53,7 +53,7 @@ DEFAULT_PROJECTS = {
         kernel_field="Kernel_Version",
     ),
 }
-DEFAULT_STRIP_PREFIXES = ["raccoon"]
+DEFAULT_STRIP_PREFIXES = ["raccoon", "numbat"]
 
 
 def load_config(path: str) -> Config:

@@ -42,7 +42,7 @@ projects:
     wallpapers:
       sharmee: stella-hp-wallpaper-helixpeak
     # wallpaper_default: stella-hp-wallpaper-xxx
-# strip_prefixes: [raccoon]
+# strip_prefixes: [raccoon, numbat]
 ```
 
 ### Skipping platforms

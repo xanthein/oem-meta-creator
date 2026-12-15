@@ -1,4 +1,5 @@
 import copy
+from oem_meta_creator.config import load_config
 
 from oem_meta_creator.config import DEFAULT_PROJECTS
 from oem_meta_creator.planner import build_plans
@@ -214,3 +215,14 @@ def test_skip_entry_matching_delivered_row_no_warning():
                           all_rows=[dict(TEMUJIN, Status="Delivered"), REFRESH])
     assert skipped == []
     assert [p.platform for p in plans] == ["temujin-refresh"]
+
+
+def test_numbat_and_raccoon_same_platform_not_shared():
+    released = dict(REFRESH, Status="Released", Platform_Code_Name="numbat-marshal")
+    current = dict(REFRESH, Platform_Code_Name="raccoon-marshal")
+    pc = default_pc()
+    plans, skipped = build_plans("stella", [current], pc, load_config("/nonexistent").strip_prefixes,
+                                 {"raccoon-marshal": "STELLA-9"}, set(),
+                                 all_rows=[released, current])
+    assert skipped == []
+    assert [p.platform for p in plans] == ["marshal"]
