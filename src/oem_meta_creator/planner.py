@@ -49,13 +49,16 @@ def _value(row: dict, field_name: str) -> str:
     return value
 
 
-def _plan_row(project, row, pc, prefixes, card_map) -> Plan:
+def _plan_row(project, row, pc, prefixes, card_map, branches) -> Plan:
     tag = _value(row, pc.tag_field)
     raw_ids = _value(row, pc.id_field)
     raw_kernel = _value(row, pc.kernel_field)
     version = _value(row, pc.version_field)
     platform = strip_prefix(tag, prefixes)
     series = resolve_series(version)
+    branch = meta_branch(platform, series)
+    if branch in branches:
+        raise SkipError(f"meta branch {branch} already exists")
     kernel = resolve_kernel(version, raw_kernel)
     ids = tuple(split_ids(raw_ids, pc.hex_ids))
     jira = find_card(card_map, tag, platform)
@@ -74,7 +77,7 @@ def build_plans(project: str, rows: list, pc: ProjectConfig, prefixes: list,
     for row in rows:
         label = row.get(pc.tag_field) or row.get("Platform") or "?"
         try:
-            p = _plan_row(project, row, pc, prefixes, card_map)
+            p = _plan_row(project, row, pc, prefixes, card_map, branches)
         except SkipError as e:
             skipped.append(Skipped(project, label, str(e)))
             continue
@@ -86,10 +89,6 @@ def build_plans(project: str, rows: list, pc: ProjectConfig, prefixes: list,
         if any((p.kernel, p.jira, p.wallpaper) != (first.kernel, first.jira, first.wallpaper)
                for p in group):
             skipped.append(Skipped(project, platform, "conflicting rows"))
-            continue
-        branch = meta_branch(platform, series)
-        if branch in branches:
-            skipped.append(Skipped(project, platform, f"meta branch {branch} already exists"))
             continue
         ids = tuple(dict.fromkeys(i for p in group for i in p.ids))
         plans.append(Plan(project, platform, series, first.kernel, first.jira, ids, first.wallpaper))

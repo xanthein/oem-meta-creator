@@ -40,6 +40,12 @@ def test_existing_branch_skipped():
     assert "already exists" in skipped[0].reason
 
 
+def test_existing_branch_reported_before_missing_wallpaper():
+    plans, skipped = plan([ROW], pc=stella_pc(wallpapers={}), branches={"sharmee-resolute-oem"})
+    assert plans == []
+    assert "already exists" in skipped[0].reason
+
+
 def test_missing_fields_skip():
     row = {k: v for k, v in ROW.items() if k != "System_Board_ID"}
     plans, skipped = plan([row])
