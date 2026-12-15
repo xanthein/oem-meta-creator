@@ -64,4 +64,5 @@ projects:
 Any per-project book field name can be overridden here too (`status_field`,
 `tag_field`, `id_field`, `kernel_field`, `version_field`).
 
+## Kernel and series mapping
 Kernel and series mappings live in `src/oem_meta_creator/tables.py`.
